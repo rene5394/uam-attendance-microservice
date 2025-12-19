@@ -1,0 +1,33 @@
+services:
+  microservice-attendance-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: microservice-attendance-dev
+    ports:
+      - '3002:3002'
+    volumes:
+      - .:/usr/src/app
+      - microservice-attendance-node_modules:/usr/src/app/node_modules
+    env_file:
+      - .env.development
+    environment:
+      - NODE_ENV=development
+    command: >
+      sh -c "npm install && npm rebuild bcrypt --build-from-source && npm run start:dev"
+
+  microservice-attendance-prod:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: microservice-attendance-prod
+    ports:
+      - '3002:3002'
+    env_file:
+      - .env.production
+    environment:
+      - NODE_ENV=production
+    command: node dist/main
+
+volumes:
+  microservice-attendance-node_modules:

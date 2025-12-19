@@ -8,11 +8,11 @@ async function bootstrap() {
   const app = await NestFactory.createMicroservice(AppModule, {
     transport: Transport.RMQ,
     options: {
-      url: [process.env.AMQP_URL],
-      queue: RabbitMQ.AttendanceQueue
+      urls: [process.env.AMQP_URL],
+      queue: RabbitMQ.AttendanceQueue,
     },
   });
-  app.useGlobalInterceptors(new TimeOutInterceptor);
+  app.useGlobalInterceptors(new TimeOutInterceptor());
   await app.listen();
 }
 bootstrap();

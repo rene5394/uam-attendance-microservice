@@ -1,0 +1,17 @@
+FROM node:18.12.1-alpine AS base
+
+WORKDIR /usr/src/app
+
+# Install OS build tooling needed by native deps such as bcrypt
+RUN apk add --no-cache python3 make g++
+
+# Install dependencies (including dev dependencies for tooling & live reload)
+COPY package*.json ./
+RUN npm install && npm rebuild bcrypt --build-from-source
+
+# Copy the rest of the source so the container can run the Nest dev server
+COPY . .
+
+EXPOSE 3002
+
+CMD ["npm", "run", "start:dev"]
