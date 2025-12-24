@@ -1,73 +1,125 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="200" alt="Nest Logo" /></a>
-</p>
+# Attendance Microservice
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS microservice that consumes the RabbitMQ queue `attendance` and uses TypeORM with MySQL. Dockerfiles are based on Node.js `18.12.1`, so use the same version locally for parity.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://coveralls.io/github/nestjs/nest?branch=master" target="_blank"><img src="https://coveralls.io/repos/github/nestjs/nest/badge.svg?branch=master#9" alt="Coverage" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Environment configuration
 
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Installation
+The service loads `.env.${NODE_ENV}` (for example, `.env.development` or `.env.production`) and falls back to `.env` via Nest's `ConfigModule`, so each environment keeps its own secrets.
 
 ```bash
-$ npm install
+cp .env.example .env.development
+cp .env.example .env.production
 ```
 
-## Running the app
+- Use `.env.development` for local work.
+- Use `.env.production` for production/staging values.
+- If `NODE_ENV` is unset, `.env` is used as the fallback.
+
+Key variables (see the env files for actual values):
+
+| Variable                                                                                                      | Description                                                                 |
+| ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `PORT`                                                                                                        | Optional HTTP port (not used by the RMQ microservice)                       |
+| `DATABASE_TYPE` / `DATABASE_HOST` / `DATABASE_PORT` / `DATABASE_USERNAME` / `DATABASE_PASSWORD` / `DATABASE` | MySQL connection used by TypeORM                                            |
+| `AMQP_URL`                                                                                                    | RabbitMQ/AMQP connection string consumed by the microservice                |
+
+Note: the code reads `DATABASE_USERNAME`. If you copy `.env.example`, update `DATABASE_USER` to `DATABASE_USERNAME`.
+
+## Development with Docker
+
+Docker Compose provides two services defined in `docker-compose.yml`, each backed by its own Dockerfile.
+
+For daily development use the `microservice-attendance-dev` service (built from `Dockerfile.dev`). It mounts the local source, installs dependencies inside the container (so native modules such as `bcrypt` target Linux), and runs `npm run start:dev` with hot reload:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+docker compose up --build microservice-attendance-dev
 ```
 
-## Test
+- Container exposes port `3002`, mapped to the same port on the host.
+- `.env.development` is injected automatically and `NODE_ENV=development` is set inside the container.
+- Source files are bind-mounted, so code changes trigger automatic restarts. The initial startup may take a little longer because `npm install` and `npm rebuild bcrypt --build-from-source` run inside the container.
+- A named Docker volume (`microservice-attendance-node_modules`) stores the container's `node_modules`, ensuring binaries such as `bcrypt` are compiled for Linux rather than reusing macOS builds from the host. If you ever want a clean install, run `docker compose down -v` to drop the volume, then start the service again so the rebuild happens from scratch.
+
+To test the production build locally use the `microservice-attendance-prod` service (built from the multi-stage `Dockerfile.prod`):
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+docker compose up --build microservice-attendance-prod
 ```
 
-## Support
+- The image compiles the Nest app, installs only production dependencies, and runs `node dist/main`.
+- `.env.production` and `NODE_ENV=production` are injected so the container mirrors how the app will run in production.
+- Port `3002` from the container maps to `3002` on the host.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+### Workflow cheat sheet
 
-## Stay in touch
+**Development container (`microservice-attendance-dev`):**
 
-- Author - [Kamil Myśliwiec](https://kamilmysliwiec.com)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+1. First build/run
+   ```bash
+   docker compose up --build microservice-attendance-dev
+   ```
+2. Apply code changes (watcher auto restarts) - no command required.
+3. After adding/removing npm dependencies
+   ```bash
+   docker compose down
+   docker compose up --build microservice-attendance-dev
+   ```
+4. After editing `.env.development`
+   ```bash
+   docker compose restart microservice-attendance-dev
+   ```
+5. Remove cached `node_modules` volume (optional clean slate)
+   ```bash
+   docker compose down -v
+   ```
 
-## License
+**Production container (`microservice-attendance-prod`):**
 
-Nest is [MIT licensed](LICENSE).
+1. Build and run the optimized image
+   ```bash
+   docker compose up --build microservice-attendance-prod
+   ```
+2. Re-run without rebuilding (no code/env changes)
+   ```bash
+   docker compose up microservice-attendance-prod
+   ```
+3. After changing application code
+   ```bash
+   docker compose build microservice-attendance-prod
+   docker compose up microservice-attendance-prod
+   ```
+4. After editing `.env.production` only
+   ```bash
+   docker compose restart microservice-attendance-prod
+   ```
+
+## Running with Node.js
+
+If you prefer running the microservice directly on your machine:
+
+```bash
+npm install
+NODE_ENV=development npm run start:dev
+```
+
+The service connects to RabbitMQ and listens to the `attendance` queue, so make sure `AMQP_URL` is reachable.
+
+You can also use the standard scripts shipped with Nest:
+
+```bash
+# development (no watch)
+npm install
+NODE_ENV=development npm run start
+
+# production (after building)
+npm run build
+NODE_ENV=production npm run start:prod
+```
+
+## Testing
+
+```bash
+npm run test
+npm run test:e2e
+npm run test:cov
+```
